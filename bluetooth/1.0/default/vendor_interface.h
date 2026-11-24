@@ -18,6 +18,9 @@
 
 #include <hidl/HidlSupport.h>
 
+#include <mutex>
+#include <optional>
+
 #include "async_fd_watcher.h"
 #include "bt_vendor_lib.h"
 #include "hci_protocol.h"
@@ -54,6 +57,7 @@ class VendorInterface {
             PacketReadCallback sco_cb);
   void Close();
 
+  void FinishFirmwareConfiguration(uint8_t result);
   void OnTimeout();
 
   void HandleIncomingEvent(const hidl_vec<uint8_t>& hci_packet);
@@ -66,6 +70,9 @@ class VendorInterface {
 
   PacketReadCallback event_cb_;
 
+  std::mutex firmware_config_mutex_;
+  bool firmware_config_in_progress_ = true;
+  std::optional<uint8_t> pending_firmware_result_;
   FirmwareStartupTimer* firmware_startup_timer_ = nullptr;
 };
 

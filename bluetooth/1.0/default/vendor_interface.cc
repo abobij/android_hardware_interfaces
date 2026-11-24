@@ -268,6 +268,15 @@ bool VendorInterface::Open(InitializeCompleteCallback initialize_complete_cb,
   // Start configuring the firmware
   firmware_startup_timer_ = new FirmwareStartupTimer();
   lib_interface_->op(BT_VND_OP_FW_CFG, nullptr);
+  std::optional<uint8_t> pending_result;
+  {
+    std::lock_guard<std::mutex> lock(firmware_config_mutex_);
+    firmware_config_in_progress_ = false;
+    pending_result = pending_firmware_result_;
+  }
+  if (pending_result) {
+    FinishFirmwareConfiguration(*pending_result);
+  }
 
   return true;
 }
@@ -329,6 +338,18 @@ size_t VendorInterface::Send(uint8_t type, const uint8_t* data, size_t length) {
 void VendorInterface::OnFirmwareConfigured(uint8_t result) {
   ALOGD("%s result: %d", __func__, result);
 
+  {
+    std::lock_guard<std::mutex> lock(firmware_config_mutex_);
+    if (firmware_config_in_progress_) {
+      // Some vendor libraries invoke the callback with their op mutex held.
+      pending_firmware_result_ = result;
+      return;
+    }
+  }
+  FinishFirmwareConfiguration(result);
+}
+
+void VendorInterface::FinishFirmwareConfiguration(uint8_t result) {
   if (firmware_startup_timer_ != nullptr) {
     delete firmware_startup_timer_;
     firmware_startup_timer_ = nullptr;
